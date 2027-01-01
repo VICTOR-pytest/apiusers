@@ -1,7 +1,10 @@
 // src/route/apiRoutes.js
 const express = require("express");
+const bcrypt = require("bcryptjs");
 const router = express.Router();
 const User = require("../models/usermodel");
+
+const SALT_ROUNDS = 10;
 
 // GET todos os usuários
 router.get("/", async (req, res) => {
@@ -38,6 +41,10 @@ router.post("/", async (req, res) => {
         .json({ error: "Nome, email e senha são obrigatórios" });
     }
 
+    if (typeof password !== "string") {
+      return res.status(400).json({ error: "A senha deve ser um texto" });
+    }
+
     // Verificar se email já existe
     const existingUser = await User.findOne({ email });
     if (existingUser) {
@@ -45,7 +52,8 @@ router.post("/", async (req, res) => {
     }
 
     // Criar usuário
-    const user = new User({ name, email, password });
+    const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
+    const user = new User({ name, email, password: hashedPassword });
     await user.save();
 
     res.status(201).json({
@@ -65,7 +73,15 @@ router.put("/:id", async (req, res) => {
 
     if (name) updateData.name = name;
     if (email) updateData.email = email;
-    if (password) updateData.password = password;
+    if (password) {
+      if (typeof password !== "string") {
+        return res.status(400).json({ error: "A senha deve ser um texto" });
+      }
+      // Senha em branco mantém a atual, como no formulário web
+      if (password.trim() !== "") {
+        updateData.password = await bcrypt.hash(password, SALT_ROUNDS);
+      }
+    }
 
     const user = await User.findByIdAndUpdate(req.params.id, updateData, {
       new: true,
